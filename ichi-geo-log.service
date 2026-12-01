@@ -1,0 +1,16 @@
+[Unit]
+Description=Ichi Geo Log - Smartphone Location & LINE Bot Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ichi4b
+WorkingDirectory=/home/ichi4b/ichi_geo_log
+EnvironmentFile=/home/ichi4b/ichi_geo_log/.env
+ExecStart=/usr/bin/python3 /home/ichi4b/ichi_geo_log/app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

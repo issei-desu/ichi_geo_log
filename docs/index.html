@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Ichi Geo Log - 位置情報ダッシュボード</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-hover: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --success: #22c55e;
+      --danger: #f87171;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* Lock screen */
+    #lock-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+    }
+
+    .lock-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .lock-title {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lock-desc {
+      margin: 0 0 20px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .input-group input[type="password"],
+    .input-group input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .input-group input:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .lock-error {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: var(--danger);
+      font-size: 0.86rem;
+      display: none;
+    }
+
+    .lock-meta {
+      margin-top: 16px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Main app layout */
+    #app {
+      display: none;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 1000;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input[type="date"], .btn {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    select:focus, input[type="date"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .btn:hover {
+      background: var(--panel-hover);
+      border-color: var(--accent);
+    }
+
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    .sidebar {
+      width: 360px;
+      max-width: 100%;
+      background: #111c30;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .summary-section {
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+
+    .card-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .latest-time {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 10px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+
+    .map-link {
+      display: inline-block;
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .map-link:hover {
+      text-decoration: underline;
+    }
+
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .stat-box {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 8px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .history-header {
+      padding: 10px 14px 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .history-item:hover,
+    .history-item.active {
+      border-color: var(--accent);
+      background: var(--panel-hover);
+    }
+
+    .history-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .history-sub {
+      font-size: 0.77rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .map-container {
+      flex: 1;
+      position: relative;
+      min-height: 360px;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #0b1220;
+    }
+
+    .empty-banner {
+      padding: 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.6;
+    }
+
+    /* Pulse marker for latest location */
+    .latest-pin-wrapper {
+      position: relative;
+      width: 24px;
+      height: 24px;
+    }
+
+    .latest-pin-pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.45);
+      animation: pulse 2s infinite;
+    }
+
+    .latest-pin-dot {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(2.1); opacity: 0; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    @media (max-width: 860px) {
+      #app {
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .workspace {
+        flex-direction: column-reverse;
+      }
+
+      .map-container {
+        height: 55vh;
+        min-height: 320px;
+      }
+
+      .sidebar {
+        width: 100%;
+        border-right: none;
+        border-top: 1px solid var(--border);
+      }
+
+      .history-list {
+        max-height: 420px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ロック画面（トークン未指定・エラー時） -->
+  <section id="lock-screen">
+    <div class="lock-card">
+      <h2 class="lock-title">🔒 Ichi Geo Log</h2>
+      <p class="lock-desc">
+        位置情報データは暗号化されています。<br />
+        秘密のトークン付きURL（<code>#k=...</code>）でアクセスするか、以下にトークンを入力してください。
+      </p>
+      <form id="unlock-form" class="input-group">
+        <input
+          type="password"
+          id="token-input"
+          placeholder="閲覧用秘密トークンを入力"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" id="unlock-btn" class="btn-primary">復号してマップを表示</button>
+      </form>
+      <div id="lock-error" class="lock-error"></div>
+      <div id="lock-meta" class="lock-meta">データを読み込み中...</div>
+    </div>
+  </section>
+
+  <!-- メインダッシュボード -->
+  <div id="app">
+    <header>
+      <div class="brand">
+        <h1>📍 Ichi Geo Log</h1>
+        <span class="badge" id="updated-badge">更新: -</span>
+      </div>
+      <div class="controls">
+        <select id="device-filter" aria-label="デバイス絞り込み">
+          <option value="all">すべてのデバイス</option>
+        </select>
+        <select id="range-filter" aria-label="期間絞り込み">
+          <option value="latest_day">最新記録日</option>
+          <option value="7">直近 7 日間</option>
+          <option value="30" selected>直近 30 日間</option>
+          <option value="all">全期間</option>
+          <option value="date">日付を指定</option>
+        </select>
+        <input type="date" id="date-picker" style="display:none;" aria-label="日付指定" />
+        <button class="btn" id="btn-latest" type="button">最新へ</button>
+        <button class="btn" id="btn-fit" type="button">全体表示</button>
+        <button class="btn" id="btn-reload" type="button">再読込</button>
+        <button class="btn" id="btn-lock" type="button">🔒 ロック</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <div class="summary-section">
+          <div class="card" id="latest-card">
+            <div class="card-label">
+              <span>最新の記録地点</span>
+              <span id="latest-device">-</span>
+            </div>
+            <div class="latest-time" id="latest-time">記録なし</div>
+            <div class="meta-grid" id="latest-meta"></div>
+            <a id="latest-gmaps" class="map-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
+              🗺 Googleマップで開く ↗
+            </a>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-box">
+              <div class="stat-num" id="stat-shown">0</div>
+              <div class="stat-label">表示中の記録</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="stat-total">0</div>
+              <div class="stat-label">総記録件数</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="stat-devices">0</div>
+              <div class="stat-label">デバイス数</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="history-header">
+          <span>移動履歴（新しい順）</span>
+          <span id="history-count">0件</span>
+        </div>
+        <div class="history-list" id="history-list"></div>
+      </aside>
+
+      <section class="map-container">
+        <div id="map"></div>
+      </section>
+    </main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    (function () {
+      const DATA_URL = "./data.enc.json";
+      const STORAGE_KEY = "ichi_geo_log_token";
+
+      let encryptedEnvelope = null;
+      let decryptedPayload = null;
+      let currentToken = "";
+
+      let map = null;
+      let trackLayer = null;
+      let markersLayer = null;
+      let markerById = new Map();
+      let filteredRecords = [];
+
+      const lockScreen = document.getElementById("lock-screen");
+      const lockError = document.getElementById("lock-error");
+      const lockMeta = document.getElementById("lock-meta");
+      const unlockForm = document.getElementById("unlock-form");
+      const unlockBtn = document.getElementById("unlock-btn");
+      const tokenInput = document.getElementById("token-input");
+
+      const appEl = document.getElementById("app");
+      const updatedBadge = document.getElementById("updated-badge");
+      const deviceFilter = document.getElementById("device-filter");
+      const rangeFilter = document.getElementById("range-filter");
+      const datePicker = document.getElementById("date-picker");
+      const historyListEl = document.getElementById("history-list");
+      const historyCountEl = document.getElementById("history-count");
+
+      function base64ToBytes(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      function formatDateTime(iso) {
+        if (!iso) return "-";
+        return iso.replace("T", " ").replace(/\+\d{2}:\d{2}$/, "");
+      }
+
+      function datePart(iso) {
+        return iso ? iso.slice(0, 10) : "";
+      }
+
+      function googleMapsUrl(lat, lon) {
+        return `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lon).toFixed(6)}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function extractTokenFromUrl() {
+        // Prefer hash fragment: #k=... or #token=...
+        const hash = window.location.hash.replace(/^#/, "");
+        if (hash) {
+          const hp = new URLSearchParams(hash);
+          const hashToken = hp.get("k") || hp.get("token");
+          if (hashToken) return hashToken.trim();
+        }
+        // Fallback: query parameter ?k=... or ?token=... (then normalize to hash)
+        const qp = new URLSearchParams(window.location.search);
+        const queryToken = qp.get("k") || qp.get("token");
+        if (queryToken) {
+          const clean = queryToken.trim();
+          const newUrl = `${window.location.pathname}#k=${encodeURIComponent(clean)}`;
+          window.history.replaceState(null, "", newUrl);
+          return clean;
+        }
+        return "";
+      }
+
+      async function fetchEnvelope() {
+        const resp = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!resp.ok) {
+          throw new Error(`データファイルの取得に失敗しました (HTTP ${resp.status})`);
+        }
+        return await resp.json();
+      }
+
+      async function decryptEnvelope(envelope, passphrase) {
+        if (!window.crypto || !window.crypto.subtle) {
+          throw new Error("このブラウザ環境では Web Crypto API を利用できません（HTTPSで開いてください）。");
+        }
+        const enc = new TextEncoder();
+        const salt = base64ToBytes(envelope.salt);
+        const iv = base64ToBytes(envelope.iv);
+        const ciphertext = base64ToBytes(envelope.ciphertext);
+        const iterations = Number(envelope.iterations || 210000);
+
+        const baseKey = await crypto.subtle.importKey(
+          "raw",
+          enc.encode(passphrase),
+          { name: "PBKDF2" },
+          false,
+          ["deriveKey"]
+        );
+
+        const aesKey = await crypto.subtle.deriveKey(
+          {
+            name: "PBKDF2",
+            salt,
+            iterations,
+            hash: "SHA-256",
+          },
+          baseKey,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["decrypt"]
+        );
+
+        const plainBuffer = await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv },
+          aesKey,
+          ciphertext
+        );
+        const jsonText = new TextDecoder().decode(plainBuffer);
+        return JSON.parse(jsonText);
+      }
+
+      function showLockError(msg) {
+        lockError.textContent = msg;
+        lockError.style.display = "block";
+      }
+
+      function hideLockError() {
+        lockError.style.display = "none";
+      }
+
+      function initMap() {
+        if (map) {
+          map.invalidateSize();
+          return;
+        }
+        map = L.map("map", { zoomControl: true }).setView([35.681236, 139.767125], 12);
+
+        const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors",
+        });
+
+        const light = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+          maxZoom: 20,
+          attribution: "&copy; OpenStreetMap &copy; CARTO",
+        });
+
+        const satellite = L.tileLayer(
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          {
+            maxZoom: 19,
+            attribution: "Tiles &copy; Esri",
+          }
+        );
+
+        osm.addTo(map);
+        L.control.layers(
+          {
+            "標準地図 (OSM)": osm,
+            "淡色地図": light,
+            "航空写真": satellite,
+          },
+          null,
+          { position: "topright" }
+        ).addTo(map);
+
+        trackLayer = L.layerGroup().addTo(map);
+        markersLayer = L.layerGroup().addTo(map);
+      }
+
+      function populateDevices(locations) {
+        const prev = deviceFilter.value || "all";
+        const devices = Array.from(new Set(locations.map((r) => r.device_id))).sort();
+        deviceFilter.innerHTML = `<option value="all">すべてのデバイス (${devices.length})</option>`;
+        for (const dev of devices) {
+          const opt = document.createElement("option");
+          opt.value = dev;
+          opt.textContent = dev;
+          deviceFilter.appendChild(opt);
+        }
+        if (devices.includes(prev)) {
+          deviceFilter.value = prev;
+        }
+      }
+
+      function applyFilters() {
+        const allLocs = decryptedPayload.locations || [];
+        const dev = deviceFilter.value;
+        const range = rangeFilter.value;
+
+        let list = dev === "all" ? allLocs : allLocs.filter((r) => r.device_id === dev);
+
+        if (list.length > 0) {
+          if (range === "latest_day") {
+            const latestDay = datePart(list[0].recorded_at);
+            list = list.filter((r) => datePart(r.recorded_at) === latestDay);
+          } else if (range === "7" || range === "30") {
+            const days = Number(range);
+            const newestMs = Date.parse(list[0].recorded_at) || Date.now();
+            const cutoffMs = newestMs - days * 24 * 60 * 60 * 1000;
+            list = list.filter((r) => {
+              const t = Date.parse(r.recorded_at);
+              return Number.isNaN(t) ? true : t >= cutoffMs;
+            });
+          } else if (range === "date") {
+            const targetDate = datePicker.value;
+            if (targetDate) {
+              list = list.filter((r) => datePart(r.recorded_at) === targetDate);
+            }
+          }
+        }
+
+        filteredRecords = list;
+        renderDashboard();
+      }
+
+      function renderLatestCard(latest) {
+        const latestDevice = document.getElementById("latest-device");
+        const latestTime = document.getElementById("latest-time");
+        const latestMeta = document.getElementById("latest-meta");
+        const latestGmaps = document.getElementById("latest-gmaps");
+
+        if (!latest) {
+          latestDevice.textContent = "-";
+          latestTime.textContent = "まだ位置情報がありません";
+          latestMeta.innerHTML = "<span>スマホから送信後、24時の自動更新で反映されます。</span>";
+          latestGmaps.style.display = "none";
+          return;
+        }
+
+        latestDevice.textContent = latest.device_id;
+        latestTime.textContent = formatDateTime(latest.recorded_at);
+
+        const items = [
+          `座標: ${Number(latest.latitude).toFixed(5)}, ${Number(latest.longitude).toFixed(5)}`,
+          `ソース: ${escapeHtml(latest.source || "api")}`,
+        ];
+        if (latest.battery !== null && latest.battery !== undefined) {
+          items.push(`バッテリー: 🔋 ${latest.battery}%`);
+        }
+        if (latest.accuracy !== null && latest.accuracy !== undefined) {
+          items.push(`精度: ±${Math.round(latest.accuracy)}m`);
+        }
+        if (latest.altitude !== null && latest.altitude !== undefined) {
+          items.push(`標高: ${Math.round(latest.altitude)}m`);
+        }
+
+        latestMeta.innerHTML = items.map((i) => `<div>${i}</div>`).join("");
+        latestGmaps.href = googleMapsUrl(latest.latitude, latest.longitude);
+        latestGmaps.style.display = "inline-block";
+      }
+
+      function renderDashboard() {
+        const stats = decryptedPayload.stats || {};
+        const allLocs = decryptedPayload.locations || [];
+        const genAt = decryptedPayload.generated_at || (encryptedEnvelope && encryptedEnvelope.updated_at) || "";
+
+        updatedBadge.textContent = `更新: ${formatDateTime(genAt)}`;
+        document.getElementById("stat-shown").textContent = String(filteredRecords.length);
+        document.getElementById("stat-total").textContent = String(stats.total_records ?? allLocs.length);
+        document.getElementById("stat-devices").textContent = String((stats.devices || []).length);
+        historyCountEl.textContent = `${filteredRecords.length}件`;
+
+        renderLatestCard(filteredRecords[0] || allLocs[0] || null);
+
+        // Clear map layers
+        trackLayer.clearLayers();
+        markersLayer.clearLayers();
+        markerById.clear();
+
+        // Render history list
+        historyListEl.innerHTML = "";
+        if (filteredRecords.length === 0) {
+          historyListEl.innerHTML = `
+            <div class="empty-banner">
+              表示できる位置情報記録がありません。<br />
+              スマホ（OwnTracks等）から位置情報が記録されると、毎日24時にこのページへ反映されます。
+            </div>
+          `;
+          return;
+        }
+
+        // Draw track polyline (oldest -> newest)
+        const latlngs = filteredRecords
+          .slice()
+          .reverse()
+          .map((r) => [r.latitude, r.longitude]);
+
+        if (latlngs.length >= 2) {
+          L.polyline(latlngs, {
+            color: "#38bdf8",
+            weight: 3.5,
+            opacity: 0.8,
+          }).addTo(trackLayer);
+        }
+
+        const latestIcon = L.divIcon({
+          className: "",
+          html: '<div class="latest-pin-wrapper"><div class="latest-pin-pulse"></div><div class="latest-pin-dot"></div></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+
+        filteredRecords.forEach((rec, index) => {
+          const isLatest = index === 0;
+          const popupHtml = `
+            <div style="font-size:13px;line-height:1.5;">
+              <strong>${isLatest ? "📍 最新地点" : "📌 記録地点"} (${escapeHtml(rec.device_id)})</strong><br/>
+              日時: ${escapeHtml(formatDateTime(rec.recorded_at))}<br/>
+              座標: ${Number(rec.latitude).toFixed(6)}, ${Number(rec.longitude).toFixed(6)}<br/>
+              ${rec.accuracy != null ? `精度: ±${Math.round(rec.accuracy)}m<br/>` : ""}
+              ${rec.battery != null ? `バッテリー: ${rec.battery}%<br/>` : ""}
+              <a href="${googleMapsUrl(rec.latitude, rec.longitude)}" target="_blank" rel="noopener noreferrer">Googleマップで開く ↗</a>
+            </div>
+          `;
+
+          let marker;
+          if (isLatest) {
+            marker = L.marker([rec.latitude, rec.longitude], { icon: latestIcon, zIndexOffset: 1000 });
+          } else {
+            marker = L.circleMarker([rec.latitude, rec.longitude], {
+              radius: 5.5,
+              fillColor: "#0284c7",
+              color: "#e0f2fe",
+              weight: 1.5,
+              opacity: 1,
+              fillOpacity: 0.85,
+            });
+          }
+          marker.bindPopup(popupHtml);
+          marker.addTo(markersLayer);
+          markerById.set(rec.id, marker);
+
+          // History list item (show up to 300 in list for smooth rendering)
+          if (index < 300) {
+            const item = document.createElement("div");
+            item.className = "history-item";
+            item.dataset.id = String(rec.id);
+            const batt = rec.battery != null ? `🔋${rec.battery}%` : "";
+            const acc = rec.accuracy != null ? `±${Math.round(rec.accuracy)}m` : "";
+            item.innerHTML = `
+              <div class="history-top">
+                <span>${isLatest ? "📍 " : ""}${escapeHtml(formatDateTime(rec.recorded_at))}</span>
+                <span style="color:var(--accent);font-weight:500;">${escapeHtml(rec.device_id)}</span>
+              </div>
+              <div class="history-sub">
+                <span>${Number(rec.latitude).toFixed(5)}, ${Number(rec.longitude).toFixed(5)}</span>
+                ${batt ? `<span>${batt}</span>` : ""}
+                ${acc ? `<span>${acc}</span>` : ""}
+              </div>
+            `;
+            item.addEventListener("click", () => {
+              document.querySelectorAll(".history-item.active").forEach((el) => el.classList.remove("active"));
+              item.classList.add("active");
+              const m = markerById.get(rec.id);
+              if (m) {
+                map.setView([rec.latitude, rec.longitude], Math.max(map.getZoom(), 15), { animate: true });
+                m.openPopup();
+              }
+            });
+            historyListEl.appendChild(item);
+          }
+        });
+
+        fitMapToFiltered();
+      }
+
+      function fitMapToFiltered() {
+        if (!map || filteredRecords.length === 0) return;
+        if (filteredRecords.length === 1) {
+          const r = filteredRecords[0];
+          map.setView([r.latitude, r.longitude], 15);
+          return;
+        }
+        const bounds = L.latLngBounds(filteredRecords.map((r) => [r.latitude, r.longitude]));
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+      }
+
+      function focusLatest() {
+        if (!map || filteredRecords.length === 0) return;
+        const r = filteredRecords[0];
+        map.setView([r.latitude, r.longitude], 16, { animate: true });
+        const m = markerById.get(r.id);
+        if (m) m.openPopup();
+      }
+
+      async function tryUnlock(token, fromManualForm = false) {
+        hideLockError();
+        unlockBtn.disabled = true;
+        try {
+          if (!encryptedEnvelope) {
+            encryptedEnvelope = await fetchEnvelope();
+            lockMeta.textContent = `最終データ更新: ${formatDateTime(encryptedEnvelope.updated_at)}`;
+          }
+          decryptedPayload = await decryptEnvelope(encryptedEnvelope, token);
+          currentToken = token;
+          try {
+            sessionStorage.setItem(STORAGE_KEY, token);
+          } catch (_) {}
+
+          lockScreen.style.display = "none";
+          appEl.style.display = "flex";
+          initMap();
+          populateDevices(decryptedPayload.locations || []);
+
+          // Pre-fill date picker with latest recorded date
+          const allLocs = decryptedPayload.locations || [];
+          if (allLocs.length > 0) {
+            datePicker.value = datePart(allLocs[0].recorded_at);
+          }
+          applyFilters();
+          setTimeout(() => map && map.invalidateSize(), 100);
+        } catch (err) {
+          console.error(err);
+          if (fromManualForm || token) {
+            showLockError("復号に失敗しました。トークンが正しいか確認してください。");
+          }
+          lockScreen.style.display = "flex";
+          appEl.style.display = "none";
+        } finally {
+          unlockBtn.disabled = false;
+        }
+      }
+
+      unlockForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const token = tokenInput.value.trim();
+        if (!token) return;
+        await tryUnlock(token, true);
+      });
+
+      deviceFilter.addEventListener("change", applyFilters);
+
+      rangeFilter.addEventListener("change", () => {
+        datePicker.style.display = rangeFilter.value === "date" ? "inline-block" : "none";
+        applyFilters();
+      });
+
+      datePicker.addEventListener("change", applyFilters);
+      document.getElementById("btn-fit").addEventListener("click", fitMapToFiltered);
+      document.getElementById("btn-latest").addEventListener("click", focusLatest);
+
+      document.getElementById("btn-reload").addEventListener("click", async () => {
+        if (!currentToken) return;
+        encryptedEnvelope = null;
+        await tryUnlock(currentToken, false);
+      });
+
+      document.getElementById("btn-lock").addEventListener("click", () => {
+        currentToken = "";
+        decryptedPayload = null;
+        try {
+          sessionStorage.removeItem(STORAGE_KEY);
+        } catch (_) {}
+        if (window.location.hash) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+        tokenInput.value = "";
+        appEl.style.display = "none";
+        lockScreen.style.display = "flex";
+      });
+
+      async function bootstrap() {
+        try {
+          encryptedEnvelope = await fetchEnvelope();
+          lockMeta.textContent = `最終データ更新: ${formatDateTime(encryptedEnvelope.updated_at)}`;
+        } catch (err) {
+          lockMeta.textContent = "まだ公開データが生成されていません。";
+          showLockError(err.message);
+          return;
+        }
+
+        const urlToken = extractTokenFromUrl();
+        let savedToken = "";
+        try {
+          savedToken = sessionStorage.getItem(STORAGE_KEY) || "";
+        } catch (_) {}
+
+        const initialToken = urlToken || savedToken;
+        if (initialToken) {
+          await tryUnlock(initialToken, false);
+        }
+      }
+
+      bootstrap();
+    })();
+  </script>
+</body>
+</html>

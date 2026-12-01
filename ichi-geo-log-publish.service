@@ -1,0 +1,11 @@
+[Unit]
+Description=Ichi Geo Log - Daily Encrypted GitHub Pages Publish
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ichi4b
+WorkingDirectory=/home/ichi4b/ichi_geo_log
+EnvironmentFile=/home/ichi4b/ichi_geo_log/.env
+ExecStart=/usr/bin/python3 /home/ichi4b/ichi_geo_log/publish_github.py

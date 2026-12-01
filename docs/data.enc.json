@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "kdf": "PBKDF2-HMAC-SHA256",
+  "iterations": 210000,
+  "cipher": "AES-256-GCM",
+  "salt": "dz2gsWaaiCm72Cu+jYBYnw==",
+  "iv": "oKJD49tiV0JKSqhN",
+  "ciphertext": "zyygvDmHXRWbqBru7/acqu70BcJoTD7eE55WpJP84bQkDf5zz0jdXgvLQMZ9gouELz8MRbTVpgmhPDgCdW+sWCnn76UujtQpzwYJ4/J72w0fND/7OxyFXGeOFmPl7UJZBnpZ9d7bW9DIs+VwQ3ES2eFzLdA=",
+  "updated_at": "2026-12-01T19:05:06+09:00"
+}
