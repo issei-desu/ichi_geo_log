@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Ichi Geo Log - 位置情報ダッシュボード</title>
+  <title>いち。情報</title>
   <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -65,6 +65,13 @@
       display: flex;
       align-items: center;
       gap: 8px;
+    }
+
+    .lock-question {
+      margin: 14px 0 6px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
     }
 
     .lock-desc {
@@ -436,23 +443,24 @@
   </style>
 </head>
 <body>
-  <!-- ロック画面（トークン未指定・エラー時） -->
+  <!-- ロック画面 -->
   <section id="lock-screen">
     <div class="lock-card">
-      <h2 class="lock-title">🔒 Ichi Geo Log</h2>
+      <h2 class="lock-title">いち。情報</h2>
+      <p class="lock-question">いち。の誕生日は？</p>
       <p class="lock-desc">
-        位置情報データは暗号化されています。<br />
-        秘密のトークン付きURL（<code>#k=...</code>）でアクセスするか、以下にトークンを入力してください。
+        閲覧するには誕生日を入力してください。
       </p>
       <form id="unlock-form" class="input-group">
         <input
-          type="password"
-          id="token-input"
-          placeholder="閲覧用秘密トークンを入力"
+          type="text"
+          id="birthday-input"
+          placeholder="例: 1月1日（01/01・0101 でも可）"
           autocomplete="off"
+          autofocus
           required
         />
-        <button type="submit" id="unlock-btn" class="btn-primary">復号してマップを表示</button>
+        <button type="submit" id="unlock-btn" class="btn-primary">開く</button>
       </form>
       <div id="lock-error" class="lock-error"></div>
       <div id="lock-meta" class="lock-meta">データを読み込み中...</div>
@@ -463,7 +471,7 @@
   <div id="app">
     <header>
       <div class="brand">
-        <h1>📍 Ichi Geo Log</h1>
+        <h1>いち。情報</h1>
         <span class="badge" id="updated-badge">更新: -</span>
       </div>
       <div class="controls">
@@ -481,7 +489,6 @@
         <button class="btn" id="btn-latest" type="button">最新へ</button>
         <button class="btn" id="btn-fit" type="button">全体表示</button>
         <button class="btn" id="btn-reload" type="button">再読込</button>
-        <button class="btn" id="btn-lock" type="button">🔒 ロック</button>
       </div>
     </header>
 
@@ -496,7 +503,7 @@
             <div class="latest-time" id="latest-time">記録なし</div>
             <div class="meta-grid" id="latest-meta"></div>
             <a id="latest-gmaps" class="map-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">
-              🗺 Googleマップで開く ↗
+              Googleマップで開く ↗
             </a>
           </div>
 
@@ -537,7 +544,12 @@
   <script>
     (function () {
       const DATA_URL = "./data.enc.json";
-      const STORAGE_KEY = "ichi_geo_log_token";
+      const STORAGE_KEY = "ichi_geo_log_birthday_auth";
+      const LEGACY_STORAGE_KEY = "ichi_geo_log_token";
+      const DAYS_IN_MONTH = {
+        1: 31, 2: 29, 3: 31, 4: 30, 5: 31, 6: 30,
+        7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31,
+      };
 
       let encryptedEnvelope = null;
       let decryptedPayload = null;
@@ -554,7 +566,7 @@
       const lockMeta = document.getElementById("lock-meta");
       const unlockForm = document.getElementById("unlock-form");
       const unlockBtn = document.getElementById("unlock-btn");
-      const tokenInput = document.getElementById("token-input");
+      const birthdayInput = document.getElementById("birthday-input");
 
       const appEl = document.getElementById("app");
       const updatedBadge = document.getElementById("updated-badge");
@@ -595,24 +607,24 @@
           .replace(/'/g, "&#39;");
       }
 
-      function extractTokenFromUrl() {
-        // Prefer hash fragment: #k=... or #token=...
-        const hash = window.location.hash.replace(/^#/, "");
-        if (hash) {
-          const hp = new URLSearchParams(hash);
-          const hashToken = hp.get("k") || hp.get("token");
-          if (hashToken) return hashToken.trim();
-        }
-        // Fallback: query parameter ?k=... or ?token=... (then normalize to hash)
-        const qp = new URLSearchParams(window.location.search);
-        const queryToken = qp.get("k") || qp.get("token");
-        if (queryToken) {
-          const clean = queryToken.trim();
-          const newUrl = `${window.location.pathname}#k=${encodeURIComponent(clean)}`;
-          window.history.replaceState(null, "", newUrl);
-          return clean;
-        }
-        return "";
+      function normalizeBirthday(raw) {
+        if (!raw) return null;
+        const text = String(raw).normalize("NFKC").trim();
+        if (!text) return null;
+
+        const sepMatch = text.match(
+          /^(\d{1,2})\s*(?:月|がつ|\/|-|−|‐|ー|\.|・|･|\s)\s*(\d{1,2})\s*(?:日|にち)?$/
+        );
+        const digitsMatch = !sepMatch ? text.match(/^(\d{2})(\d{2})$/) : null;
+        const m = sepMatch || digitsMatch;
+        if (!m) return null;
+
+        const month = Number(m[1]);
+        const day = Number(m[2]);
+        const maxDay = DAYS_IN_MONTH[month];
+        if (!maxDay || day < 1 || day > maxDay) return null;
+
+        return `${String(month).padStart(2, "0")}${String(day).padStart(2, "0")}`;
       }
 
       async function fetchEnvelope() {
@@ -780,7 +792,7 @@
           `ソース: ${escapeHtml(latest.source || "api")}`,
         ];
         if (latest.battery !== null && latest.battery !== undefined) {
-          items.push(`バッテリー: 🔋 ${latest.battery}%`);
+          items.push(`バッテリー: ${latest.battery}%`);
         }
         if (latest.accuracy !== null && latest.accuracy !== undefined) {
           items.push(`精度: ±${Math.round(latest.accuracy)}m`);
@@ -849,7 +861,7 @@
           const isLatest = index === 0;
           const popupHtml = `
             <div style="font-size:13px;line-height:1.5;">
-              <strong>${isLatest ? "📍 最新地点" : "📌 記録地点"} (${escapeHtml(rec.device_id)})</strong><br/>
+              <strong>${isLatest ? "最新地点" : "記録地点"} (${escapeHtml(rec.device_id)})</strong><br/>
               日時: ${escapeHtml(formatDateTime(rec.recorded_at))}<br/>
               座標: ${Number(rec.latitude).toFixed(6)}, ${Number(rec.longitude).toFixed(6)}<br/>
               ${rec.accuracy != null ? `精度: ±${Math.round(rec.accuracy)}m<br/>` : ""}
@@ -880,11 +892,11 @@
             const item = document.createElement("div");
             item.className = "history-item";
             item.dataset.id = String(rec.id);
-            const batt = rec.battery != null ? `🔋${rec.battery}%` : "";
+            const batt = rec.battery != null ? `電池 ${rec.battery}%` : "";
             const acc = rec.accuracy != null ? `±${Math.round(rec.accuracy)}m` : "";
             item.innerHTML = `
               <div class="history-top">
-                <span>${isLatest ? "📍 " : ""}${escapeHtml(formatDateTime(rec.recorded_at))}</span>
+                <span>${escapeHtml(formatDateTime(rec.recorded_at))}</span>
                 <span style="color:var(--accent);font-weight:500;">${escapeHtml(rec.device_id)}</span>
               </div>
               <div class="history-sub">
@@ -939,7 +951,7 @@
           decryptedPayload = await decryptEnvelope(encryptedEnvelope, token);
           currentToken = token;
           try {
-            sessionStorage.setItem(STORAGE_KEY, token);
+            localStorage.setItem(STORAGE_KEY, token);
           } catch (_) {}
 
           lockScreen.style.display = "none";
@@ -967,8 +979,12 @@
           }, 250);
         } catch (err) {
           console.error(err);
-          if (fromManualForm || token) {
-            showLockError("復号に失敗しました。トークンが正しいか確認してください。");
+          currentToken = "";
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (_) {}
+          if (fromManualForm) {
+            showLockError("違います。もう一度入力してください。");
           }
           lockScreen.style.display = "flex";
           appEl.style.display = "none";
@@ -979,9 +995,12 @@
 
       unlockForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const token = tokenInput.value.trim();
-        if (!token) return;
-        await tryUnlock(token, true);
+        const normalized = normalizeBirthday(birthdayInput.value);
+        if (!normalized) {
+          showLockError("月と日の形式で入力してください（例: 1月1日、01/01、0101）");
+          return;
+        }
+        await tryUnlock(normalized, true);
       });
 
       deviceFilter.addEventListener("change", applyFilters);
@@ -1001,21 +1020,11 @@
         await tryUnlock(currentToken, false);
       });
 
-      document.getElementById("btn-lock").addEventListener("click", () => {
-        currentToken = "";
-        decryptedPayload = null;
-        try {
-          sessionStorage.removeItem(STORAGE_KEY);
-        } catch (_) {}
-        if (window.location.hash) {
-          window.history.replaceState(null, "", window.location.pathname);
-        }
-        tokenInput.value = "";
-        appEl.style.display = "none";
-        lockScreen.style.display = "flex";
-      });
-
       async function bootstrap() {
+        try {
+          sessionStorage.removeItem(LEGACY_STORAGE_KEY);
+        } catch (_) {}
+
         try {
           encryptedEnvelope = await fetchEnvelope();
           lockMeta.textContent = `最終データ更新: ${formatDateTime(encryptedEnvelope.updated_at)}`;
@@ -1025,15 +1034,13 @@
           return;
         }
 
-        const urlToken = extractTokenFromUrl();
-        let savedToken = "";
+        let savedAuth = "";
         try {
-          savedToken = sessionStorage.getItem(STORAGE_KEY) || "";
+          savedAuth = localStorage.getItem(STORAGE_KEY) || "";
         } catch (_) {}
 
-        const initialToken = urlToken || savedToken;
-        if (initialToken) {
-          await tryUnlock(initialToken, false);
+        if (savedAuth) {
+          await tryUnlock(savedAuth, false);
         }
       }
 
