@@ -99,7 +99,27 @@
       outline: none;
     }
 
-    .input-group input:focus {
+    .birthday-selects {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .birthday-selects select {
+      flex: 1;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .input-group input:focus,
+    .birthday-selects select:focus {
       border-color: var(--accent);
     }
 
@@ -449,17 +469,17 @@
       <h2 class="lock-title">いち。情報</h2>
       <p class="lock-question">いち。の誕生日は？</p>
       <p class="lock-desc">
-        閲覧するには誕生日を入力してください。
+        閲覧するには誕生日を選択してください。
       </p>
       <form id="unlock-form" class="input-group">
-        <input
-          type="text"
-          id="birthday-input"
-          placeholder="例: 1月1日（01/01・0101 でも可）"
-          autocomplete="off"
-          autofocus
-          required
-        />
+        <div class="birthday-selects">
+          <select id="birth-month" aria-label="誕生月" required>
+            <option value="" disabled selected>月を選ぶ</option>
+          </select>
+          <select id="birth-day" aria-label="誕生日" required>
+            <option value="" disabled selected>日を選ぶ</option>
+          </select>
+        </div>
         <button type="submit" id="unlock-btn" class="btn-primary">開く</button>
       </form>
       <div id="lock-error" class="lock-error"></div>
@@ -566,7 +586,8 @@
       const lockMeta = document.getElementById("lock-meta");
       const unlockForm = document.getElementById("unlock-form");
       const unlockBtn = document.getElementById("unlock-btn");
-      const birthdayInput = document.getElementById("birthday-input");
+      const birthMonth = document.getElementById("birth-month");
+      const birthDay = document.getElementById("birth-day");
 
       const appEl = document.getElementById("app");
       const updatedBadge = document.getElementById("updated-badge");
@@ -607,24 +628,34 @@
           .replace(/'/g, "&#39;");
       }
 
-      function normalizeBirthday(raw) {
-        if (!raw) return null;
-        const text = String(raw).normalize("NFKC").trim();
-        if (!text) return null;
+      function populateBirthdaySelects() {
+        for (let m = 1; m <= 12; m += 1) {
+          const opt = document.createElement("option");
+          opt.value = String(m);
+          opt.textContent = `${m}月`;
+          birthMonth.appendChild(opt);
+        }
+        for (let d = 1; d <= 31; d += 1) {
+          const opt = document.createElement("option");
+          opt.value = String(d);
+          opt.textContent = `${d}日`;
+          birthDay.appendChild(opt);
+        }
+      }
 
-        const sepMatch = text.match(
-          /^(\d{1,2})\s*(?:月|がつ|\/|-|−|‐|ー|\.|・|･|\s)\s*(\d{1,2})\s*(?:日|にち)?$/
-        );
-        const digitsMatch = !sepMatch ? text.match(/^(\d{2})(\d{2})$/) : null;
-        const m = sepMatch || digitsMatch;
-        if (!m) return null;
-
-        const month = Number(m[1]);
-        const day = Number(m[2]);
+      function getSelectedBirthday() {
+        const month = Number(birthMonth.value);
+        const day = Number(birthDay.value);
+        if (!month || !day) {
+          return { error: "月と日を選択してください。" };
+        }
         const maxDay = DAYS_IN_MONTH[month];
-        if (!maxDay || day < 1 || day > maxDay) return null;
-
-        return `${String(month).padStart(2, "0")}${String(day).padStart(2, "0")}`;
+        if (!maxDay || day < 1 || day > maxDay) {
+          return { error: "存在しない日付です。もう一度選択してください。" };
+        }
+        return {
+          value: `${String(month).padStart(2, "0")}${String(day).padStart(2, "0")}`,
+        };
       }
 
       async function fetchEnvelope() {
@@ -984,7 +1015,7 @@
             localStorage.removeItem(STORAGE_KEY);
           } catch (_) {}
           if (fromManualForm) {
-            showLockError("違います。もう一度入力してください。");
+            showLockError("違います。もう一度選択してください。");
           }
           lockScreen.style.display = "flex";
           appEl.style.display = "none";
@@ -995,12 +1026,12 @@
 
       unlockForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const normalized = normalizeBirthday(birthdayInput.value);
-        if (!normalized) {
-          showLockError("月と日の形式で入力してください（例: 1月1日、01/01、0101）");
+        const selected = getSelectedBirthday();
+        if (selected.error) {
+          showLockError(selected.error);
           return;
         }
-        await tryUnlock(normalized, true);
+        await tryUnlock(selected.value, true);
       });
 
       deviceFilter.addEventListener("change", applyFilters);
@@ -1021,6 +1052,7 @@
       });
 
       async function bootstrap() {
+        populateBirthdaySelects();
         try {
           sessionStorage.removeItem(LEGACY_STORAGE_KEY);
         } catch (_) {}
