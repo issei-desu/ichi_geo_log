@@ -392,6 +392,68 @@
       background: #0b1220;
     }
 
+    .map-view-overlay {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 650;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      max-width: calc(100% - 110px);
+    }
+
+    .map-tabs {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+
+    .map-tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .map-tab-btn:hover {
+      color: var(--text);
+    }
+
+    .map-tab-btn.active {
+      background: var(--accent);
+      color: #082f49;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+    }
+
+    .route-info-pill {
+      display: none;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      color: #e2e8f0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+
     .empty-banner {
       padding: 16px;
       text-align: center;
@@ -551,6 +613,13 @@
       </aside>
 
       <section class="map-container">
+        <div class="map-view-overlay">
+          <div class="map-tabs" role="tablist" aria-label="地図表示モード">
+            <button type="button" class="map-tab-btn" id="tab-points" data-view="points" role="tab" aria-selected="false">点</button>
+            <button type="button" class="map-tab-btn active" id="tab-route" data-view="route" role="tab" aria-selected="true">近似経路</button>
+          </div>
+          <div class="route-info-pill" id="route-info-pill"></div>
+        </div>
         <div id="map"></div>
       </section>
     </main>
@@ -561,11 +630,13 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
+  <script src="./route_cleaner.js?v=3"></script>
   <script>
     (function () {
       const DATA_URL = "./data.enc.json";
       const STORAGE_KEY = "ichi_geo_log_birthday_auth";
       const LEGACY_STORAGE_KEY = "ichi_geo_log_token";
+      const VIEW_MODE_KEY = "ichi_geo_log_map_view_mode";
       const DAYS_IN_MONTH = {
         1: 31, 2: 29, 3: 31, 4: 30, 5: 31, 6: 30,
         7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31,
@@ -574,12 +645,22 @@
       let encryptedEnvelope = null;
       let decryptedPayload = null;
       let currentToken = "";
+      let viewMode = "route";
+      try {
+        const savedMode = localStorage.getItem(VIEW_MODE_KEY);
+        if (savedMode === "points" || savedMode === "route") {
+          viewMode = savedMode;
+        }
+      } catch (_) {}
 
       let map = null;
       let trackLayer = null;
       let markersLayer = null;
       let markerById = new Map();
       let filteredRecords = [];
+      let lastCleanRoute = null;
+      let snapRequestSeq = 0;
+      let snapAbortController = null;
 
       const lockScreen = document.getElementById("lock-screen");
       const lockError = document.getElementById("lock-error");
@@ -596,6 +677,85 @@
       const datePicker = document.getElementById("date-picker");
       const historyListEl = document.getElementById("history-list");
       const historyCountEl = document.getElementById("history-count");
+      const tabPointsBtn = document.getElementById("tab-points");
+      const tabRouteBtn = document.getElementById("tab-route");
+      const routeInfoPill = document.getElementById("route-info-pill");
+
+      function updateViewTabUI() {
+        const isPoints = viewMode === "points";
+        tabPointsBtn.classList.toggle("active", isPoints);
+        tabPointsBtn.setAttribute("aria-selected", String(isPoints));
+        tabRouteBtn.classList.toggle("active", !isPoints);
+        tabRouteBtn.setAttribute("aria-selected", String(!isPoints));
+      }
+
+      function setViewMode(mode) {
+        if (mode !== "points" && mode !== "route") return;
+        if (viewMode === mode) return;
+        viewMode = mode;
+        try {
+          localStorage.setItem(VIEW_MODE_KEY, mode);
+        } catch (_) {}
+        updateViewTabUI();
+        if (decryptedPayload) {
+          renderDashboard(false);
+        }
+      }
+
+      function formatDistanceKm(meters) {
+        if (!Number.isFinite(meters) || meters <= 0) return "0 m";
+        if (meters < 1000) return `${Math.round(meters)} m`;
+        return `${(meters / 1000).toFixed(1)} km`;
+      }
+
+      function formatTimeOnly(iso) {
+        if (!iso) return "-";
+        const full = formatDateTime(iso);
+        return full.length >= 19 ? full.slice(11, 19) : full;
+      }
+
+      function drawRoutePolylines(segments) {
+        trackLayer.clearLayers();
+        (segments || []).forEach((seg) => {
+          if (seg.latlngs && seg.latlngs.length >= 2) {
+            L.polyline(seg.latlngs, {
+              color: "#0f172a",
+              weight: 7,
+              opacity: 0.6,
+              lineCap: "round",
+              lineJoin: "round",
+            }).addTo(trackLayer);
+            L.polyline(seg.latlngs, {
+              color: "#38bdf8",
+              weight: 4,
+              opacity: 0.95,
+              lineCap: "round",
+              lineJoin: "round",
+            }).addTo(trackLayer);
+          }
+        });
+      }
+
+      function cancelPendingSnap() {
+        snapRequestSeq += 1;
+        if (snapAbortController) {
+          snapAbortController.abort();
+          snapAbortController = null;
+        }
+      }
+
+      function buildPointPopupHtml(rec, isLatest) {
+        return `
+          <div style="font-size:13px;line-height:1.5;">
+            <strong>${isLatest ? "最新地点" : "記録地点"} (${escapeHtml(rec.device_id)})</strong><br/>
+            日時: ${escapeHtml(formatDateTime(rec.recorded_at))}<br/>
+            座標: ${Number(rec.latitude).toFixed(6)}, ${Number(rec.longitude).toFixed(6)}<br/>
+            ${rec.accuracy != null ? `精度: ±${Math.round(rec.accuracy)}m<br/>` : ""}
+            ${rec.battery != null ? `バッテリー: ${rec.battery}%<br/>` : ""}
+            <a href="${googleMapsUrl(rec.latitude, rec.longitude)}" target="_blank" rel="noopener noreferrer">Googleマップで開く ↗</a>
+          </div>
+        `;
+      }
 
       function base64ToBytes(b64) {
         const bin = atob(b64);
@@ -837,7 +997,7 @@
         latestGmaps.style.display = "inline-block";
       }
 
-      function renderDashboard() {
+      function renderDashboard(shouldFit = true) {
         const stats = decryptedPayload.stats || {};
         const allLocs = decryptedPayload.locations || [];
         const genAt = decryptedPayload.generated_at || (encryptedEnvelope && encryptedEnvelope.updated_at) || "";
@@ -851,13 +1011,16 @@
         renderLatestCard(filteredRecords[0] || allLocs[0] || null);
 
         // Clear map layers
+        cancelPendingSnap();
         trackLayer.clearLayers();
         markersLayer.clearLayers();
         markerById.clear();
+        lastCleanRoute = null;
 
         // Render history list
         historyListEl.innerHTML = "";
         if (filteredRecords.length === 0) {
+          routeInfoPill.style.display = "none";
           historyListEl.innerHTML = `
             <div class="empty-banner">
               表示できる位置情報記録がありません。<br />
@@ -867,20 +1030,6 @@
           return;
         }
 
-        // Draw track polyline (oldest -> newest)
-        const latlngs = filteredRecords
-          .slice()
-          .reverse()
-          .map((r) => [r.latitude, r.longitude]);
-
-        if (latlngs.length >= 2) {
-          L.polyline(latlngs, {
-            color: "#38bdf8",
-            weight: 3.5,
-            opacity: 0.8,
-          }).addTo(trackLayer);
-        }
-
         const latestIcon = L.divIcon({
           className: "",
           html: '<div class="latest-pin-wrapper"><div class="latest-pin-pulse"></div><div class="latest-pin-dot"></div></div>',
@@ -888,36 +1037,122 @@
           iconAnchor: [12, 12],
         });
 
-        filteredRecords.forEach((rec, index) => {
-          const isLatest = index === 0;
-          const popupHtml = `
-            <div style="font-size:13px;line-height:1.5;">
-              <strong>${isLatest ? "最新地点" : "記録地点"} (${escapeHtml(rec.device_id)})</strong><br/>
-              日時: ${escapeHtml(formatDateTime(rec.recorded_at))}<br/>
-              座標: ${Number(rec.latitude).toFixed(6)}, ${Number(rec.longitude).toFixed(6)}<br/>
-              ${rec.accuracy != null ? `精度: ±${Math.round(rec.accuracy)}m<br/>` : ""}
-              ${rec.battery != null ? `バッテリー: ${rec.battery}%<br/>` : ""}
-              <a href="${googleMapsUrl(rec.latitude, rec.longitude)}" target="_blank" rel="noopener noreferrer">Googleマップで開く ↗</a>
-            </div>
-          `;
+        const cleaner = window.IchiRouteCleaner;
+        if (viewMode === "route" && cleaner) {
+          const cleaned = cleaner.buildCleanRoute(filteredRecords);
+          lastCleanRoute = cleaned;
 
-          let marker;
-          if (isLatest) {
-            marker = L.marker([rec.latitude, rec.longitude], { icon: latestIcon, zIndexOffset: 1000 });
-          } else {
-            marker = L.circleMarker([rec.latitude, rec.longitude], {
+          const outlierLabel =
+            cleaned.removedCount > 0 ? `外れ値 ${cleaned.removedCount}件除去` : "外れ値なし";
+          const canSnap = cleaned.segments.some(
+            (s) => (s.waypoints || []).length >= 2 && s.distanceMeters >= 40
+          );
+          routeInfoPill.textContent = canSnap
+            ? `道路に沿わせ中... ・ ${outlierLabel}`
+            : `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+          routeInfoPill.style.display = "block";
+
+          drawRoutePolylines(cleaned.segments);
+
+          cleaned.segments.forEach((seg, segIdx) => {
+            if (segIdx === 0 && seg.startLatLng) {
+              const startMarker = L.circleMarker(seg.startLatLng, {
+                radius: 6,
+                fillColor: "#f59e0b",
+                color: "#fef3c7",
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.95,
+              });
+              startMarker.bindPopup(
+                `<div style="font-size:13px;line-height:1.5;"><strong>開始地点</strong><br/>日時: ${escapeHtml(formatDateTime(seg.startTime))}</div>`
+              );
+              startMarker.addTo(markersLayer);
+            }
+          });
+
+          if (canSnap && typeof cleaner.snapRouteToRoads === "function") {
+            const mySeq = snapRequestSeq;
+            snapAbortController = new AbortController();
+            cleaner
+              .snapRouteToRoads(cleaned, {
+                signal: snapAbortController.signal,
+              })
+              .then((snapped) => {
+                if (mySeq !== snapRequestSeq || viewMode !== "route" || !snapped) return;
+                if (snapped.isRoadSnapped) {
+                  drawRoutePolylines(snapped.segments);
+                  routeInfoPill.textContent = `道路スナップ ・ 約 ${formatDistanceKm(snapped.totalDistanceMeters)} ・ ${snapped.segments.length}区間 ・ ${outlierLabel}`;
+                } else {
+                  routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+                }
+              })
+              .catch(() => {
+                if (mySeq !== snapRequestSeq || viewMode !== "route") return;
+                routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+              });
+          }
+
+          cleaned.stays.forEach((stay) => {
+            const stayMarker = L.circleMarker([stay.lat, stay.lon], {
               radius: 5.5,
               fillColor: "#0284c7",
               color: "#e0f2fe",
-              weight: 1.5,
-              opacity: 1,
-              fillOpacity: 0.85,
+              weight: 2,
+              opacity: 0.95,
+              fillOpacity: 0.9,
             });
-          }
-          marker.bindPopup(popupHtml);
-          marker.addTo(markersLayer);
-          markerById.set(rec.id, marker);
+            const durMin = Math.round(stay.durationMin || 0);
+            stayMarker.bindPopup(
+              `<div style="font-size:13px;line-height:1.5;">` +
+                `<strong>滞在地点 (${stay.count}件統合)</strong><br/>` +
+                `期間: ${escapeHtml(formatDateTime(stay.startTime))} 〜 ${escapeHtml(formatTimeOnly(stay.endTime))}<br/>` +
+                `滞在時間: 約${durMin}分<br/>` +
+                `<a href="${googleMapsUrl(stay.lat, stay.lon)}" target="_blank" rel="noopener noreferrer">Googleマップで開く ↗</a>` +
+                `</div>`
+            );
+            stayMarker.addTo(markersLayer);
+          });
 
+          const latestClean = cleaned.cleanRecords[0] || filteredRecords[0];
+          if (latestClean) {
+            const lm = L.marker([latestClean.latitude, latestClean.longitude], {
+              icon: latestIcon,
+              zIndexOffset: 1000,
+            });
+            lm.bindPopup(buildPointPopupHtml(latestClean, true));
+            lm.addTo(markersLayer);
+            markerById.set(latestClean.id, lm);
+          }
+        } else {
+          routeInfoPill.style.display = "none";
+          filteredRecords.forEach((rec, index) => {
+            const isLatest = index === 0;
+            let marker;
+            if (isLatest) {
+              marker = L.marker([rec.latitude, rec.longitude], { icon: latestIcon, zIndexOffset: 1000 });
+            } else {
+              marker = L.circleMarker([rec.latitude, rec.longitude], {
+                radius: 5.5,
+                fillColor: "#0284c7",
+                color: "#e0f2fe",
+                weight: 1.5,
+                opacity: 1,
+                fillOpacity: 0.85,
+              });
+            }
+            marker.bindPopup(buildPointPopupHtml(rec, isLatest));
+            marker.addTo(markersLayer);
+            markerById.set(rec.id, marker);
+          });
+        }
+
+        const outlierIdSet = new Set(
+          lastCleanRoute ? lastCleanRoute.removedOutliers.map((o) => o.id) : []
+        );
+
+        filteredRecords.forEach((rec, index) => {
+          const isLatest = index === 0;
           // History list item (show up to 300 in list for smooth rendering)
           if (index < 300) {
             const item = document.createElement("div");
@@ -925,10 +1160,11 @@
             item.dataset.id = String(rec.id);
             const batt = rec.battery != null ? `電池 ${rec.battery}%` : "";
             const acc = rec.accuracy != null ? `±${Math.round(rec.accuracy)}m` : "";
+            const isOutlier = outlierIdSet.has(rec.id);
             item.innerHTML = `
               <div class="history-top">
                 <span>${escapeHtml(formatDateTime(rec.recorded_at))}</span>
-                <span style="color:var(--accent);font-weight:500;">${escapeHtml(rec.device_id)}</span>
+                <span style="color:${isOutlier ? "var(--danger)" : "var(--accent)"};font-weight:500;">${isOutlier ? "外れ値除外" : escapeHtml(rec.device_id)}</span>
               </div>
               <div class="history-sub">
                 <span>${Number(rec.latitude).toFixed(5)}, ${Number(rec.longitude).toFixed(5)}</span>
@@ -939,27 +1175,38 @@
             item.addEventListener("click", () => {
               document.querySelectorAll(".history-item.active").forEach((el) => el.classList.remove("active"));
               item.classList.add("active");
+              map.setView([rec.latitude, rec.longitude], Math.max(map.getZoom(), 15), { animate: true });
               const m = markerById.get(rec.id);
               if (m) {
-                map.setView([rec.latitude, rec.longitude], Math.max(map.getZoom(), 15), { animate: true });
                 m.openPopup();
+              } else {
+                L.popup()
+                  .setLatLng([rec.latitude, rec.longitude])
+                  .setContent(buildPointPopupHtml(rec, isLatest))
+                  .openOn(map);
               }
             });
             historyListEl.appendChild(item);
           }
         });
 
-        fitMapToFiltered();
+        if (shouldFit) {
+          fitMapToFiltered();
+        }
       }
 
       function fitMapToFiltered() {
         if (!map || filteredRecords.length === 0) return;
-        if (filteredRecords.length === 1) {
-          const r = filteredRecords[0];
+        const pts =
+          viewMode === "route" && lastCleanRoute && lastCleanRoute.cleanRecords.length > 0
+            ? lastCleanRoute.cleanRecords
+            : filteredRecords;
+        if (pts.length === 1) {
+          const r = pts[0];
           map.setView([r.latitude, r.longitude], 15);
           return;
         }
-        const bounds = L.latLngBounds(filteredRecords.map((r) => [r.latitude, r.longitude]));
+        const bounds = L.latLngBounds(pts.map((r) => [r.latitude, r.longitude]));
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
       }
 
@@ -1044,6 +1291,8 @@
       datePicker.addEventListener("change", applyFilters);
       document.getElementById("btn-fit").addEventListener("click", fitMapToFiltered);
       document.getElementById("btn-latest").addEventListener("click", focusLatest);
+      tabPointsBtn.addEventListener("click", () => setViewMode("points"));
+      tabRouteBtn.addEventListener("click", () => setViewMode("route"));
 
       document.getElementById("btn-reload").addEventListener("click", async () => {
         if (!currentToken) return;
@@ -1053,6 +1302,7 @@
 
       async function bootstrap() {
         populateBirthdaySelects();
+        updateViewTabUI();
         try {
           sessionStorage.removeItem(LEGACY_STORAGE_KEY);
         } catch (_) {}
