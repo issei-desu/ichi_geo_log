@@ -218,6 +218,18 @@
       padding: 6px 10px;
       font-size: 0.85rem;
       cursor: pointer;
+      color-scheme: dark;
+    }
+
+    .range-picker-inline {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .range-sep {
+      color: var(--muted);
+      font-size: 0.85rem;
     }
 
     select:focus, input[type="date"]:focus {
@@ -244,6 +256,7 @@
       display: flex;
       flex-direction: column;
       min-height: 0;
+      overflow-y: auto;
     }
 
     .summary-section {
@@ -324,6 +337,116 @@
       margin-top: 2px;
     }
 
+    .dist-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+
+    .dist-preset-btn {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .dist-preset-btn:hover {
+      background: rgba(56, 189, 248, 0.24);
+    }
+
+    .dist-inputs {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .dist-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .dist-input-row span {
+      width: 28px;
+      flex-shrink: 0;
+    }
+
+    .dist-input-row input[type="datetime-local"] {
+      flex: 1;
+      min-width: 0;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+      color-scheme: dark;
+    }
+
+    .dist-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .dist-actions .btn {
+      flex: 1;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .btn-calc {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: var(--accent);
+    }
+
+    .dist-result {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(51, 65, 85, 0.7);
+      display: none;
+    }
+
+    .dist-value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #4ade80;
+    }
+
+    .dist-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .dist-daily {
+      margin-top: 6px;
+      max-height: 110px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+    }
+
+    .dist-daily-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
     .history-header {
       padding: 10px 14px 6px;
       font-size: 0.8rem;
@@ -335,6 +458,7 @@
 
     .history-list {
       flex: 1;
+      min-height: 200px;
       overflow-y: auto;
       padding: 6px 14px 16px;
       display: flex;
@@ -565,9 +689,13 @@
           <option value="7">直近 7 日間</option>
           <option value="30" selected>直近 30 日間</option>
           <option value="all">全期間</option>
-          <option value="date">日付を指定</option>
+          <option value="date_range">期間を指定</option>
         </select>
-        <input type="date" id="date-picker" style="display:none;" aria-label="日付指定" />
+        <span id="header-range-picker" class="range-picker-inline">
+          <input type="date" id="range-start-date" aria-label="開始日" />
+          <span class="range-sep">〜</span>
+          <input type="date" id="range-end-date" aria-label="終了日" />
+        </span>
         <button class="btn" id="btn-latest" type="button">最新へ</button>
         <button class="btn" id="btn-fit" type="button">全体表示</button>
         <button class="btn" id="btn-reload" type="button">再読込</button>
@@ -601,6 +729,38 @@
             <div class="stat-box">
               <div class="stat-num" id="stat-devices">0</div>
               <div class="stat-label">デバイス数</div>
+            </div>
+          </div>
+
+          <div class="card" id="distance-card">
+            <div class="card-label">
+              <span>移動距離の算出（外れ値除去）</span>
+              <span id="dist-period-label">-</span>
+            </div>
+            <div class="dist-presets">
+              <button type="button" class="dist-preset-btn" data-dist-preset="today">最新日</button>
+              <button type="button" class="dist-preset-btn" data-dist-preset="7d">7日間</button>
+              <button type="button" class="dist-preset-btn" data-dist-preset="month">今月</button>
+              <button type="button" class="dist-preset-btn" data-dist-preset="all">全期間</button>
+            </div>
+            <div class="dist-inputs">
+              <label class="dist-input-row">
+                <span>開始</span>
+                <input type="datetime-local" id="dist-start" />
+              </label>
+              <label class="dist-input-row">
+                <span>終了</span>
+                <input type="datetime-local" id="dist-end" />
+              </label>
+            </div>
+            <div class="dist-actions">
+              <button type="button" class="btn btn-calc" id="btn-calc-dist">距離を算出</button>
+              <button type="button" class="btn" id="btn-dist-show-map">地図に反映</button>
+            </div>
+            <div class="dist-result" id="dist-result">
+              <div class="dist-value" id="dist-value">-</div>
+              <div class="dist-meta" id="dist-meta"></div>
+              <div class="dist-daily" id="dist-daily"></div>
             </div>
           </div>
         </div>
@@ -674,12 +834,126 @@
       const updatedBadge = document.getElementById("updated-badge");
       const deviceFilter = document.getElementById("device-filter");
       const rangeFilter = document.getElementById("range-filter");
-      const datePicker = document.getElementById("date-picker");
+      const headerRangePicker = document.getElementById("header-range-picker");
+      const rangeStartDate = document.getElementById("range-start-date");
+      const rangeEndDate = document.getElementById("range-end-date");
+      let useExactSidebarRange = false;
       const historyListEl = document.getElementById("history-list");
       const historyCountEl = document.getElementById("history-count");
       const tabPointsBtn = document.getElementById("tab-points");
       const tabRouteBtn = document.getElementById("tab-route");
       const routeInfoPill = document.getElementById("route-info-pill");
+      const distStartInput = document.getElementById("dist-start");
+      const distEndInput = document.getElementById("dist-end");
+      const distPeriodLabel = document.getElementById("dist-period-label");
+      const btnCalcDist = document.getElementById("btn-calc-dist");
+      const btnDistShowMap = document.getElementById("btn-dist-show-map");
+      const distResultEl = document.getElementById("dist-result");
+      const distValueEl = document.getElementById("dist-value");
+      const distMetaEl = document.getElementById("dist-meta");
+      const distDailyEl = document.getElementById("dist-daily");
+      let distAllTimeMode = false;
+
+      function toJstDatetimeLocal(date) {
+        const jstMs = date.getTime() + 9 * 60 * 60 * 1000;
+        const d = new Date(jstMs);
+        const yyyy = d.getUTCFullYear();
+        const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const dd = String(d.getUTCDate()).padStart(2, "0");
+        const hh = String(d.getUTCHours()).padStart(2, "0");
+        const mi = String(d.getUTCMinutes()).padStart(2, "0");
+        return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+      }
+
+      function applyDistPreset(preset, autoCalc = true) {
+        if (!decryptedPayload) return;
+        const allLocs = decryptedPayload.locations || [];
+        const newestIso = allLocs.length > 0 ? allLocs[0].recorded_at : "";
+        const refDate = newestIso ? new Date(Date.parse(newestIso)) : new Date();
+        const refStr = toJstDatetimeLocal(refDate);
+        const refDayStr = refStr.slice(0, 10);
+        distAllTimeMode = false;
+
+        if (preset === "today") {
+          distStartInput.value = `${refDayStr}T00:00`;
+          distEndInput.value = `${refDayStr}T23:59`;
+          distPeriodLabel.textContent = refDayStr;
+        } else if (preset === "7d") {
+          const past = new Date(refDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+          distStartInput.value = `${toJstDatetimeLocal(past).slice(0, 10)}T00:00`;
+          distEndInput.value = `${refDayStr}T23:59`;
+          distPeriodLabel.textContent = "直近7日間";
+        } else if (preset === "month") {
+          distStartInput.value = `${refDayStr.slice(0, 7)}-01T00:00`;
+          distEndInput.value = `${refDayStr}T23:59`;
+          distPeriodLabel.textContent = "今月";
+        } else if (preset === "all") {
+          distStartInput.value = "";
+          distEndInput.value = "";
+          distAllTimeMode = true;
+          distPeriodLabel.textContent = "全期間";
+        }
+        if (autoCalc) calculateDistanceLocal();
+      }
+
+      function calculateDistanceLocal() {
+        if (!decryptedPayload || !window.IchiRouteCleaner) return;
+        const allLocs = decryptedPayload.locations || [];
+        const dev = deviceFilter.value || "all";
+        let subset = dev === "all" ? allLocs : allLocs.filter((r) => r.device_id === dev);
+
+        const sVal = distStartInput.value;
+        const eVal = distEndInput.value;
+        if (!distAllTimeMode && (sVal || eVal)) {
+          if (!sVal || !eVal) {
+            distResultEl.style.display = "block";
+            distValueEl.textContent = "-";
+            distMetaEl.textContent = "開始日時と終了日時の両方を入力してください。";
+            distDailyEl.innerHTML = "";
+            return;
+          }
+          const sMs = Date.parse(`${sVal}:00+09:00`);
+          const eMs = Date.parse(`${eVal}:59+09:00`);
+          if (eMs < sMs) {
+            distResultEl.style.display = "block";
+            distValueEl.textContent = "-";
+            distMetaEl.textContent = "終了日時は開始日時以降に設定してください。";
+            distDailyEl.innerHTML = "";
+            return;
+          }
+          subset = subset.filter((r) => {
+            const t = Date.parse(r.recorded_at);
+            return Number.isNaN(t) ? false : t >= sMs && t <= eMs;
+          });
+        }
+
+        const cleaned = window.IchiRouteCleaner.buildCleanRoute(subset);
+        distResultEl.style.display = "block";
+        distValueEl.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)}`;
+        const outNote =
+          cleaned.removedCount > 0 ? `外れ値 ${cleaned.removedCount}件除外` : "外れ値なし";
+        distMetaEl.textContent = `記録 ${cleaned.rawCount}件（${outNote}）`;
+
+        // Group subset by day for per-day breakdown
+        const byDay = new Map();
+        for (const r of subset) {
+          const day = datePart(r.recorded_at);
+          if (!day) continue;
+          if (!byDay.has(day)) byDay.set(day, []);
+          byDay.get(day).push(r);
+        }
+        if (byDay.size > 1) {
+          const daysSorted = Array.from(byDay.keys()).sort().reverse();
+          distDailyEl.innerHTML = daysSorted
+            .map((day) => {
+              const dRes = window.IchiRouteCleaner.buildCleanRoute(byDay.get(day));
+              return `<div class="dist-daily-row"><span>${escapeHtml(day)}</span><span>${escapeHtml(formatDistanceKm(dRes.totalDistanceMeters))}</span></div>`;
+            })
+            .join("");
+        } else {
+          distDailyEl.innerHTML = "";
+        }
+      }
 
       function updateViewTabUI() {
         const isPoints = viewMode === "points";
@@ -949,10 +1223,21 @@
               const t = Date.parse(r.recorded_at);
               return Number.isNaN(t) ? true : t >= cutoffMs;
             });
-          } else if (range === "date") {
-            const targetDate = datePicker.value;
-            if (targetDate) {
-              list = list.filter((r) => datePart(r.recorded_at) === targetDate);
+          } else if (range === "date_range") {
+            let sMs = NaN;
+            let eMs = NaN;
+            if (useExactSidebarRange && distStartInput.value && distEndInput.value) {
+              sMs = Date.parse(`${distStartInput.value}:00+09:00`);
+              eMs = Date.parse(`${distEndInput.value}:59+09:00`);
+            } else if (rangeStartDate.value && rangeEndDate.value) {
+              sMs = Date.parse(`${rangeStartDate.value}T00:00:00+09:00`);
+              eMs = Date.parse(`${rangeEndDate.value}T23:59:59+09:00`);
+            }
+            if (!Number.isNaN(sMs) && !Number.isNaN(eMs)) {
+              list = list.filter((r) => {
+                const t = Date.parse(r.recorded_at);
+                return Number.isNaN(t) ? false : t >= sMs && t <= eMs;
+              });
             }
           }
         }
@@ -1049,7 +1334,7 @@
           );
           routeInfoPill.textContent = canSnap
             ? `道路に沿わせ中... ・ ${outlierLabel}`
-            : `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+            : `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${outlierLabel}`;
           routeInfoPill.style.display = "block";
 
           drawRoutePolylines(cleaned.segments);
@@ -1082,14 +1367,14 @@
                 if (mySeq !== snapRequestSeq || viewMode !== "route" || !snapped) return;
                 if (snapped.isRoadSnapped) {
                   drawRoutePolylines(snapped.segments);
-                  routeInfoPill.textContent = `道路スナップ ・ 約 ${formatDistanceKm(snapped.totalDistanceMeters)} ・ ${snapped.segments.length}区間 ・ ${outlierLabel}`;
+                  routeInfoPill.textContent = `道路スナップ ・ 約 ${formatDistanceKm(snapped.totalDistanceMeters)} ・ ${outlierLabel}`;
                 } else {
-                  routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+                  routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${outlierLabel}`;
                 }
               })
               .catch(() => {
                 if (mySeq !== snapRequestSeq || viewMode !== "route") return;
-                routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${cleaned.segments.length}区間 ・ ${outlierLabel}`;
+                routeInfoPill.textContent = `約 ${formatDistanceKm(cleaned.totalDistanceMeters)} ・ ${outlierLabel}`;
               });
           }
 
@@ -1240,9 +1525,12 @@
           // Pre-fill date picker with latest recorded date
           const allLocs = decryptedPayload.locations || [];
           if (allLocs.length > 0) {
-            datePicker.value = datePart(allLocs[0].recorded_at);
+            const latestDateStr = datePart(allLocs[0].recorded_at);
+            rangeStartDate.value = latestDateStr;
+            rangeEndDate.value = latestDateStr;
           }
           applyFilters();
+          applyDistPreset("today", true);
           requestAnimationFrame(() => {
             if (map) {
               map.invalidateSize(false);
@@ -1283,16 +1571,77 @@
 
       deviceFilter.addEventListener("change", applyFilters);
 
+      function syncHeaderRangeToDistance(autoCalc = true) {
+        if (!rangeStartDate.value || !rangeEndDate.value) return;
+        distAllTimeMode = false;
+        distStartInput.value = `${rangeStartDate.value}T00:00`;
+        distEndInput.value = `${rangeEndDate.value}T23:59`;
+        distPeriodLabel.textContent =
+          rangeStartDate.value === rangeEndDate.value
+            ? rangeStartDate.value
+            : `${rangeStartDate.value} 〜 ${rangeEndDate.value}`;
+        if (autoCalc) {
+          calculateDistanceLocal();
+        }
+      }
+
       rangeFilter.addEventListener("change", () => {
-        datePicker.style.display = rangeFilter.value === "date" ? "inline-block" : "none";
+        const isRange = rangeFilter.value === "date_range";
+        headerRangePicker.style.display = isRange ? "inline-flex" : "none";
+        useExactSidebarRange = false;
+        if (isRange) {
+          syncHeaderRangeToDistance(true);
+        }
         applyFilters();
       });
 
-      datePicker.addEventListener("change", applyFilters);
+      rangeStartDate.addEventListener("change", () => {
+        if (rangeStartDate.value && rangeEndDate.value && rangeStartDate.value > rangeEndDate.value) {
+          rangeEndDate.value = rangeStartDate.value;
+        }
+        useExactSidebarRange = false;
+        syncHeaderRangeToDistance(true);
+        applyFilters();
+      });
+
+      rangeEndDate.addEventListener("change", () => {
+        if (rangeStartDate.value && rangeEndDate.value && rangeEndDate.value < rangeStartDate.value) {
+          rangeStartDate.value = rangeEndDate.value;
+        }
+        useExactSidebarRange = false;
+        syncHeaderRangeToDistance(true);
+        applyFilters();
+      });
       document.getElementById("btn-fit").addEventListener("click", fitMapToFiltered);
       document.getElementById("btn-latest").addEventListener("click", focusLatest);
       tabPointsBtn.addEventListener("click", () => setViewMode("points"));
       tabRouteBtn.addEventListener("click", () => setViewMode("route"));
+      document.querySelectorAll(".dist-preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyDistPreset(btn.dataset.distPreset, true));
+      });
+      distStartInput.addEventListener("change", () => {
+        distAllTimeMode = false;
+        distPeriodLabel.textContent = "期間指定";
+      });
+      distEndInput.addEventListener("change", () => {
+        distAllTimeMode = false;
+        distPeriodLabel.textContent = "期間指定";
+      });
+      btnCalcDist.addEventListener("click", calculateDistanceLocal);
+      btnDistShowMap.addEventListener("click", () => {
+        if (distAllTimeMode || (!distStartInput.value && !distEndInput.value)) {
+          rangeFilter.value = "all";
+          headerRangePicker.style.display = "none";
+          useExactSidebarRange = false;
+        } else {
+          rangeFilter.value = "date_range";
+          headerRangePicker.style.display = "inline-flex";
+          if (distStartInput.value) rangeStartDate.value = distStartInput.value.slice(0, 10);
+          if (distEndInput.value) rangeEndDate.value = distEndInput.value.slice(0, 10);
+          useExactSidebarRange = true;
+        }
+        applyFilters();
+      });
 
       document.getElementById("btn-reload").addEventListener("click", async () => {
         if (!currentToken) return;
